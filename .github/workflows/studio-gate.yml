@@ -64,7 +64,7 @@ jobs:
             adb wait-for-device
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
-            adb shell am instrument -w -r -e class com.momosubtitle.app.StudioTest,com.momosubtitle.app.EditorExportTest,com.momosubtitle.app.BurnInExportCardTest,com.momosubtitle.app.ShareImportTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee studio-instrument.log
+            adb shell am instrument -w -r -e class com.momosubtitle.app.StudioSmoothnessTest,com.momosubtitle.app.StudioTest,com.momosubtitle.app.EditorExportTest,com.momosubtitle.app.BurnInExportCardTest,com.momosubtitle.app.ShareImportTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee studio-instrument.log
             grep -qE "OK \([0-9]+ tests?\)" studio-instrument.log
             mkdir -p studio-out
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "studio-out/$f" || true ;; esac; done
