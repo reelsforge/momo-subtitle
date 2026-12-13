@@ -52,6 +52,12 @@ jobs:
 
       - name: Build the debug and test APKs
         run: |
+          # A four second clip burns in about two, which is too short to watch a
+          # percentage move. This one ships inside the test APK, so nothing has to
+          # be moved onto the device at run time.
+          sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+          ffmpeg -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=440 -t 40 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest app/src/androidTest/assets/long-clip.mp4
+          ls -l app/src/androidTest/assets/long-clip.mp4
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Enable KVM
@@ -85,11 +91,6 @@ jobs:
             ffmpeg -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=440 -t 40 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest /tmp/long-clip.mp4
             # Streamed straight into the app's files: run-as cannot read the shell's
             # own /data/local/tmp, which is why the earlier copy failed.
-            # The clip has to be on the device before the pipe can read it: the
-            # first version ran cat on the device against the runner's /tmp.
-            adb push /tmp/long-clip.mp4 /data/local/tmp/momo-long-clip.mp4
-            adb shell "cat /data/local/tmp/momo-long-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > files/long-clip.mp4'" || echo "long clip copy failed"
-            adb shell run-as com.momosubtitle.app ls -l files/long-clip.mp4 || echo "long clip missing"
             adb shell am instrument -w -r -e class "${{ github.event.inputs.test_classes }}" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log
             mkdir -p design-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
