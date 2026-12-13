@@ -67,9 +67,7 @@ jobs:
             adb shell am instrument -w -r -e class com.momosubtitle.app.StudioTest,com.momosubtitle.app.EditorExportTest,com.momosubtitle.app.BurnInExportCardTest,com.momosubtitle.app.ShareImportTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee studio-instrument.log
             grep -qE "OK \([0-9]+ tests?\)" studio-instrument.log
             mkdir -p studio-out
-            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do
-              case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "studio-out/$f" || true;; esac
-            done
+            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "studio-out/$f" || true ;; esac; done
             adb shell dumpsys gfxinfo com.momosubtitle.app > studio-out/gfxinfo.txt || true
             adb shell dumpsys gfxinfo com.momosubtitle.app framestats > studio-out/framestats.txt || true
             ls -l studio-out | head -40
