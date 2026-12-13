@@ -67,9 +67,7 @@ jobs:
             adb shell am instrument -w -r -e class com.momosubtitle.app.ProcessingProgressTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee progress-instrument.log
             grep -qE "OK \([0-9]+ tests?\)" progress-instrument.log
             mkdir -p progress-frames
-            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do
-              case "$f" in progress-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "progress-frames/$f" || true;; esac
-            done
+            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in progress-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "progress-frames/$f" || true ;; esac; done
             ls -l progress-frames | head -40
 
       - name: Upload the frames
