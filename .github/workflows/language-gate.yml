@@ -66,9 +66,7 @@ jobs:
             adb shell am instrument -w -r -e class com.momosubtitle.app.BilingualProofTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee language-instrument.log
             grep -qE "OK \([0-9]+ tests?\)" language-instrument.log
             mkdir -p language-frames
-            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do
-              case "$f" in *) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "language-frames/$f" || true;; esac
-            done
+            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "language-frames/$f" || true ; done
             ls -l language-frames | head -40
 
       - name: Upload the frames
