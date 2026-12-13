@@ -66,9 +66,7 @@ jobs:
             adb shell am instrument -w -r -e class com.momosubtitle.app.CaptionStyleRenderTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee style-instrument.log
             grep -qE "OK \([0-9]+ tests?\)" style-instrument.log
             mkdir -p style-frames
-            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do
-              case "$f" in style-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "style-frames/$f" || true;; esac
-            done
+            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in style-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "style-frames/$f" || true ;; esac; done
             ls -l style-frames | head -40
 
       - name: Upload the frames
