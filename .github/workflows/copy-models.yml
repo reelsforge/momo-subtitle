@@ -40,10 +40,10 @@ jobs:
           ls -l
           sha256sum ./* | awk '{print $1"  "$2}' | sed 's|\./||' | sort > ../before.sums
           cd ..
-          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" \
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "$(jq -r .name rel.json)" \
             --notes "Translation models, copied unchanged from ${SRC_REPO}. Same files, same SHA-256."
-          gh release upload "$TAG" assets/* --clobber
+          gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
           echo "uploaded, now downloading everything back to compare"
           mkdir -p verify && cd verify
           while read -r name; do
