@@ -1,0 +1,59 @@
+name: Copy the translation models (one time)
+
+# Copies the model releases from the source repository to this one, byte for byte, so
+# the app can download its models from this account instead. Nothing is re-encoded:
+# each file is downloaded from the source release and uploaded here unchanged, and the
+# job then downloads every file back and compares SHA-256 to prove it.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    name: Copy ${{ matrix.tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [mt-models-v1, m2m100-v1]
+
+    steps:
+      - name: Copy every asset of ${{ matrix.tag }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+          SRC_REPO="Bilal140202/momo-subtitle"
+          curl -sS "https://api.github.com/repos/${SRC_REPO}/releases/tags/${TAG}" -o rel.json
+          jq -r '.assets[].name' rel.json | sort > names.txt
+          if [ ! -s names.txt ]; then echo "::error::the source release has no assets"; exit 1; fi
+          cat names.txt
+          mkdir -p assets && cd assets
+          while read -r name; do
+            curl -sSL --retry 3 -o "$name" "https://github.com/${SRC_REPO}/releases/download/${TAG}/${name}"
+          done < ../names.txt
+          ls -l
+          sha256sum ./* | awk '{print $1"  "$2}' | sed 's|\./||' | sort > ../before.sums
+          cd ..
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" \
+            --title "$(jq -r .name rel.json)" \
+            --notes "Translation models, copied unchanged from ${SRC_REPO}. Same files, same SHA-256."
+          gh release upload "$TAG" assets/* --clobber
+          echo "uploaded, now downloading everything back to compare"
+          mkdir -p verify && cd verify
+          while read -r name; do
+            curl -sSL --retry 3 -o "$name" "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}"
+          done < ../names.txt
+          sha256sum ./* | awk '{print $1"  "$2}' | sed 's|\./||' | sort > ../after.sums
+          cd ..
+          if diff -q before.sums after.sums; then
+            echo "every asset came back byte-identical:"
+            cat after.sums
+          else
+            echo "::error::an asset did not come back identical"; diff before.sums after.sums; exit 1
+          fi
