@@ -76,7 +76,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: caption-progress-frames
+          name: progress-frames
           path: |
             progress-frames/
             progress-instrument.log
