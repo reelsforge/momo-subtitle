@@ -1,0 +1,82 @@
+name: Caption style gate
+
+# Runs the caption renderer tests on a device and keeps the frames they draw.
+# Every style control is rendered at both extremes here, so a control that does
+# not change the picture fails the build instead of shipping.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Branch, tag or commit in the source repository to test'
+        required: true
+        default: 'main'
+
+env:
+  SOURCE_REPO: Bilal140202/momo-subtitle
+
+jobs:
+  style:
+    name: Render every style control at both extremes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
+        with:
+          repository: Bilal140202/momo-subtitle
+          ref: ${{ github.event.inputs.source_ref || 'main' }}
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle (cached)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build the debug and test APKs
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the style tests on a device
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          ram-size: 4096
+          disable-animations: true
+          script: |
+            set -e
+            adb wait-for-device
+            adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
+            adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
+            adb shell am instrument -w -r -e class com.momosubtitle.app.CaptionStyleRenderTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee style-instrument.log
+            grep -qE "OK \([0-9]+ tests?\)" style-instrument.log
+            mkdir -p style-frames
+            for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do
+              case "$f" in style-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "style-frames/$f" || true;; esac
+            done
+            ls -l style-frames | head -40
+
+      - name: Upload the frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: caption-style-frames
+          path: |
+            style-frames/
+            style-instrument.log
+          if-no-files-found: warn
