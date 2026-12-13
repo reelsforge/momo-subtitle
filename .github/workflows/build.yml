@@ -12,6 +12,10 @@ on:
         description: 'Branch, tag or commit in the source repository to build'
         required: true
         default: 'main'
+      target_sdk:
+        description: 'Diagnostic only: build with this targetSdk instead of the catalog value'
+        required: false
+        default: '35'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -74,7 +78,7 @@ jobs:
           } > keystore/momo.properties
 
       - name: Build release APK
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: ./gradlew :app:assembleRelease --stacktrace -PmomoTargetSdk=${{ github.event.inputs.target_sdk || '35' }}
 
       - name: Check every release APK is signed with the app's own key
         run: |
