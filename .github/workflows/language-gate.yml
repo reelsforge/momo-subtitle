@@ -67,7 +67,7 @@ jobs:
             grep -qE "OK \([0-9]+ tests?\)" language-instrument.log
             mkdir -p language-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do
-              case "$f" in progress-*|translation-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "language-frames/$f" || true;; esac
+              case "$f" in *) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "language-frames/$f" || true;; esac
             done
             ls -l language-frames | head -40
 
