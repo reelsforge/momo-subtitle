@@ -1,0 +1,106 @@
+name: Studio A/B
+
+# Measures the same three gestures on two builds in one session, interleaved:
+# A, B, A, B. Drift over the run, a warming emulator or a busy runner then lands
+# on both builds instead of on whichever ran later, which sequential runs cannot
+# separate. Use it before concluding that a change made a gesture slower.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref_a:
+        description: 'The reference build (full sha)'
+        required: true
+      ref_b:
+        description: 'The build under test (full sha)'
+        required: true
+      rounds:
+        description: 'How many A/B pairs'
+        required: false
+        default: '2'
+
+env:
+  SOURCE_REPO: Bilal140202/momo-subtitle
+
+jobs:
+  ab:
+    name: A/B the studio gestures
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the reference build
+        uses: actions/checkout@v4
+        with:
+          repository: Bilal140202/momo-subtitle
+          ref: ${{ github.event.inputs.ref_a }}
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          path: a
+
+      - name: Check out the build under test
+        uses: actions/checkout@v4
+        with:
+          repository: Bilal140202/momo-subtitle
+          ref: ${{ github.event.inputs.ref_b }}
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          path: b
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle (cached)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build both APKs
+        run: |
+          set -e
+          (cd a && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace)
+          cp a/app/build/outputs/apk/debug/app-universal-debug.apk apk-a.apk
+          cp $(ls a/app/build/outputs/apk/androidTest/debug/*.apk | head -1) test-a.apk
+          (cd b && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace)
+          cp b/app/build/outputs/apk/debug/app-universal-debug.apk apk-b.apk
+          cp $(ls b/app/build/outputs/apk/androidTest/debug/*.apk | head -1) test-b.apk
+          ls -l *.apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run A and B alternately on one device
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          ram-size: 4096
+          disable-animations: true
+          script: |
+            set +e
+            adb wait-for-device
+            mkdir -p ab-out
+            for round in $(seq 1 ${{ github.event.inputs.rounds }}); do
+              for side in a b; do
+                adb uninstall com.momosubtitle.app > /dev/null 2>&1
+                adb install -r apk-$side.apk
+                adb install -r test-$side.apk
+                adb shell am instrument -w -r -e class com.momosubtitle.app.StudioSmoothnessTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner > "ab-out/round$round-$side.log" 2>&1
+                grep -E "drag:|add:|style sheet:" "ab-out/round$round-$side.log" | sed "s/^/round$round-$side /"
+              done
+            done
+            echo "--- summary ---"
+            grep -hE "drag:|add:|style sheet:" ab-out/*.log
+
+      - name: Upload both sets
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ab
+          path: ab-out/
+          if-no-files-found: warn
