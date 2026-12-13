@@ -17,6 +17,10 @@ on:
         description: 'Comma-separated test classes to run'
         required: true
         default: 'com.momosubtitle.app.ScreenShotTest,com.momosubtitle.app.StudioTest,com.momosubtitle.app.EditorExportTest'
+      night_mode:
+        description: 'yes to put the device in the dark theme, no to keep it light'
+        required: false
+        default: 'no'
 
 env:
   SOURCE_REPO: Bilal140202/momo-subtitle
@@ -68,6 +72,9 @@ jobs:
             set -e
             set +e
             adb wait-for-device
+            # The app is dark-first, so the design record needs the dark theme
+            # as well as the light one. Same tests, only the device mode differs.
+            adb shell cmd uimode night ${{ github.event.inputs.night_mode || 'no' }} || true
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
             adb shell am instrument -w -r -e class "${{ github.event.inputs.test_classes }}" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log
@@ -81,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: design-frames
+          name: design-frames-${{ github.event.inputs.night_mode || 'no' }}
           path: |
             design-frames/
             design-instrument.log
