@@ -29,6 +29,10 @@ on:
         description: 'AVD profile, e.g. pixel_5 for listing-resolution frames. Empty keeps the small test screen.'
         required: false
         default: ''
+      api_level:
+        description: 'Android API level for the device. 30 is the gate, 35 is the other leg.'
+        required: false
+        default: '30'
       hour_clip:
         description: 'yes to put a real hour-long recording on the device before the tests run'
         required: false
@@ -81,7 +85,7 @@ jobs:
       - name: Run the screen tests on a device
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ github.event.inputs.api_level || 30 }}
           profile: ${{ github.event.inputs.profile }}
           target: default
           arch: x86_64
