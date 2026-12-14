@@ -1,0 +1,123 @@
+name: quantise-mt-pair
+
+# Exports one OPUS-MT pair to ONNX, quantises it to int8, and attaches it to a
+# release. Run this once per pair: it is how the app's offline translation
+# models get made, and the workflow stays in the repo so the next pair is a
+# dispatch rather than a rediscovery.
+#
+# The versions are pinned on purpose: a different onnxruntime or optimum can
+# change the quantised bytes, and the app checks a SHA-256 that was taken from
+# whatever this workflow produced.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Hugging Face model id, e.g. Helsinki-NLP/opus-mt-hi-en"
+        required: true
+      prefix:
+        description: "Asset prefix, e.g. hi-en (files become hi-en-encoder.onnx)"
+        required: true
+      tag:
+        description: "Release tag to attach the files to"
+        required: true
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install the pinned export toolchain
+        run: |
+          python -m pip install --upgrade pip
+          pip install \
+            "torch==2.4.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install \
+            "transformers==4.40.2" \
+            "optimum==1.20.0" \
+            "onnx==1.16.2" \
+            "onnxruntime==1.19.2" \
+            "sentencepiece==0.2.0" \
+            "sacremoses==0.1.1" \
+            "numpy==1.26.4"
+
+      - name: Export to ONNX
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          python - <<'PY'
+          import os
+          from optimum.exporters.onnx import main_export
+          main_export(
+              model_name_or_path=os.environ["MODEL"],
+              output="exported",
+              task="text2text-generation-with-past",
+              opset=17,
+              no_post_process=True,
+          )
+          PY
+          ls -l exported
+
+      - name: Quantise to int8
+        run: |
+          python - <<'PY'
+          from onnxruntime.quantization import quantize_dynamic, QuantType
+          for name in ("encoder", "decoder", "decoder_with_past"):
+              src = f"exported/{name}_model.onnx"
+              try:
+                  open(src, "rb").close()
+              except FileNotFoundError:
+                  print(f"{name}: not produced by this exporter, skipping")
+                  continue
+              out = f"out/{name}.onnx"
+              import os
+              os.makedirs("out", exist_ok=True)
+              quantize_dynamic(src, out, weight_type=QuantType.QInt8)
+              print(f"{name}: {os.path.getsize(out)} bytes")
+          PY
+          ls -l out
+
+      - name: Vocabularies, named for the app
+        env:
+          PREFIX: ${{ inputs.prefix }}
+        run: |
+          python - <<'PY'
+          import os
+          from sentencepiece import SentencePieceProcessor
+          prefix = os.environ["PREFIX"]
+          for side in ("source", "target"):
+              sp = SentencePieceProcessor(model_file=f"exported/{side}.spm")
+              with open(f"out/{prefix}-{side}-vocab.tsv", "w", encoding="utf-8") as fh:
+                  for i in range(sp.get_piece_size()):
+                      fh.write(f"{sp.id_to_piece(i)}\t{sp.get_score(i)}\n")
+              print(side, sp.get_piece_size(), "pieces")
+          PY
+          ls -l out
+
+      - name: Name the graphs for the app
+        env:
+          PREFIX: ${{ inputs.prefix }}
+        run: |
+          cd out
+          for f in encoder decoder decoder_with_past; do
+            [ -f "$f.onnx" ] && mv "$f.onnx" "${{ inputs.prefix }}-$f.onnx"
+          done
+          ls -l
+
+      - name: SHA-256 of every file
+        run: |
+          cd out
+          sha256sum * | tee ../SHA256SUMS.txt
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Offline translation models"
+          gh release upload "$TAG" out/* SHA256SUMS.txt --clobber
