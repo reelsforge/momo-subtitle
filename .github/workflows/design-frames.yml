@@ -21,6 +21,10 @@ on:
         description: 'yes to put the device in the dark theme, no to keep it light'
         required: false
         default: 'no'
+      profile:
+        description: 'AVD profile, e.g. pixel_5 for listing-resolution frames. Empty keeps the small test screen.'
+        required: false
+        default: ''
 
 env:
   SOURCE_REPO: Bilal140202/momo-subtitle
@@ -70,6 +74,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
+          profile: ${{ github.event.inputs.profile }}
           target: default
           arch: x86_64
           ram-size: 4096
