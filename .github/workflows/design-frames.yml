@@ -106,23 +106,7 @@ jobs:
             # cheap, and an hour of audio in the test APK would live in the repo
             # forever for one measurement. 1916_first_chapters_collection_1607,
             # chapter 09, 60:51 of a human reading.
-            if [ "${{ github.event.inputs.hour_clip }}" = "yes" ]; then
-              curl -sL -o /tmp/hour.mp3 "https://archive.org/download/1916_first_chapters_collection_1607_librivox/1916firstchapterscollection_09_various_128kb.mp3"
-              ls -l /tmp/hour.mp3
-              ffmpeg -y -v error -f lavfi -i testsrc=size=640x360:rate=5 -i /tmp/hour.mp3 -map 0:v -map 1:a -t 3650 -c:v libx264 -preset ultrafast -crf 34 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 1 -movflags +faststart /tmp/hour-clip.mp4
-              ls -l /tmp/hour-clip.mp4
-              adb push /tmp/hour-clip.mp4 /data/local/tmp/hour-clip.mp4
-              adb shell "cat /data/local/tmp/hour-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > files/hour-clip.mp4'"
-              adb shell run-as com.momosubtitle.app ls -l files/hour-clip.mp4
-            fi
-            # A four second clip burns in about two, which is too short to watch a
-            # percentage move. The export tests use this one when it is there.
-            if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
-            # One line on purpose: this runner executes each line of the script
-            # block on its own, so a backslash continuation becomes an argument.
-            ffmpeg -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=frequency=440 -t 40 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest /tmp/long-clip.mp4
-            # Streamed straight into the app's files: run-as cannot read the shell's
-            # own /data/local/tmp, which is why the earlier copy failed.
+            if [ "${{ github.event.inputs.hour_clip }}" = "yes" ]; then curl -sL -o /tmp/hour.mp3 "https://archive.org/download/1916_first_chapters_collection_1607_librivox/1916firstchapterscollection_09_various_128kb.mp3"; ffmpeg -y -v error -f lavfi -i testsrc=size=640x360:rate=5 -i /tmp/hour.mp3 -map 0:v -map 1:a -t 3650 -c:v libx264 -preset ultrafast -crf 34 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 1 -movflags +faststart /tmp/hour-clip.mp4; ls -l /tmp/hour.mp3 /tmp/hour-clip.mp4; adb push /tmp/hour-clip.mp4 /data/local/tmp/hour-clip.mp4; adb shell "cat /data/local/tmp/hour-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > files/hour-clip.mp4'"; adb shell run-as com.momosubtitle.app ls -l files/hour-clip.mp4; fi
             adb shell am instrument -w -r -e class "${{ github.event.inputs.test_classes }}" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log
             mkdir -p design-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
@@ -133,10 +117,7 @@ jobs:
             # skipped leg turns this job red instead of riding a green tick.
             echo "--- proof legs ---"
             grep -h "LEG " design-frames/*.txt || true
-            if grep -q "LEG SKIPPED\|LEG FAILED" design-frames/*.txt 2>/dev/null; then
-              echo "::error::a proof leg did not pass - see the LEG lines above"
-              exit 1
-            fi
+            if grep -q "LEG SKIPPED\|LEG FAILED" design-frames/*.txt 2>/dev/null; then echo "::error::a proof leg did not pass - see the LEG lines above"; exit 1; fi
             exit $?
 
       - name: Upload the frames
