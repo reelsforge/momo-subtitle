@@ -90,6 +90,11 @@ jobs:
             # The app is dark-first, so the design record needs the dark theme
             # as well as the light one. Same tests, only the device mode differs.
             adb shell cmd uimode night ${{ github.event.inputs.night_mode || 'no' }} || true
+            # Store art must be the app and nothing else: hide the navigation bar
+            # with immersive navigation (the status bar stays, the clock is fine)
+            # and skip the one-time "swipe up to exit" confirmation bubble.
+            adb shell settings put secure immersive_mode_confirmations confirmed || true
+            adb shell settings put global policy_control immersive.navigation=*
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
             # A four second clip burns in about two, which is too short to watch a
