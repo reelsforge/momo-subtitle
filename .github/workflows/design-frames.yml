@@ -29,6 +29,10 @@ on:
         description: 'AVD profile, e.g. pixel_5 for listing-resolution frames. Empty keeps the small test screen.'
         required: false
         default: ''
+      hour_clip:
+        description: 'yes to put a real hour-long recording on the device before the tests run'
+        required: false
+        default: 'no' ''
 
 env:
   SOURCE_REPO: Bilal140202/momo-subtitle
@@ -37,7 +41,7 @@ jobs:
   frames:
     name: Capture every screen
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - name: Check out the source
         uses: actions/checkout@v4
@@ -97,6 +101,20 @@ jobs:
             adb shell settings put global policy_control immersive.navigation=*
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
+            # The hour-long run needs an hour of real speech on the device. It is
+            # not committed: the LibriVox recording is public domain, the mux is
+            # cheap, and an hour of audio in the test APK would live in the repo
+            # forever for one measurement. 1916_first_chapters_collection_1607,
+            # chapter 09, 60:51 of a human reading.
+            if [ "${{ github.event.inputs.hour_clip }}" = "yes" ]; then
+              curl -sL -o /tmp/hour.mp3 "https://archive.org/download/1916_first_chapters_collection_1607_librivox/1916firstchapterscollection_09_various_128kb.mp3"
+              ls -l /tmp/hour.mp3
+              ffmpeg -y -v error -f lavfi -i testsrc=size=640x360:rate=5 -i /tmp/hour.mp3 -map 0:v -map 1:a -t 3650 -c:v libx264 -preset ultrafast -crf 34 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 1 -movflags +faststart /tmp/hour-clip.mp4
+              ls -l /tmp/hour-clip.mp4
+              adb push /tmp/hour-clip.mp4 /data/local/tmp/hour-clip.mp4
+              adb shell "cat /data/local/tmp/hour-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > files/hour-clip.mp4'"
+              adb shell run-as com.momosubtitle.app ls -l files/hour-clip.mp4
+            fi
             # A four second clip burns in about two, which is too short to watch a
             # percentage move. The export tests use this one when it is there.
             if ! command -v ffmpeg > /dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
