@@ -110,6 +110,15 @@ jobs:
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
             ls -l design-frames | head -40
             grep -qE "OK \([0-9]+ tests?\)" design-instrument.log
+            # A proof leg that could not run must never look like one that passed.
+            # The tests write LEG PASSED / LEG FAILED / LEG SKIPPED per leg, so a
+            # skipped leg turns this job red instead of riding a green tick.
+            echo "--- proof legs ---"
+            grep -h "LEG " design-frames/*.txt || true
+            if grep -q "LEG SKIPPED\|LEG FAILED" design-frames/*.txt 2>/dev/null; then
+              echo "::error::a proof leg did not pass - see the LEG lines above"
+              exit 1
+            fi
             exit $?
 
       - name: Upload the frames
