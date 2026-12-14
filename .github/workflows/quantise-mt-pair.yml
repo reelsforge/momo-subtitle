@@ -9,6 +9,9 @@ name: quantise-mt-pair
 # change the quantised bytes, and the app checks a SHA-256 that was taken from
 # whatever this workflow produced.
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
     inputs:
