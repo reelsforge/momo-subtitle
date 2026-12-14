@@ -113,18 +113,17 @@ jobs:
             # forever for one measurement. 1916_first_chapters_collection_1607,
             # chapter 09, 60:51 of a human reading.
             if [ "${{ github.event.inputs.hour_clip }}" = "yes" ]; then curl -sL -o /tmp/hour.mp3 "https://archive.org/download/1916_first_chapters_collection_1607_librivox/1916firstchapterscollection_09_various_128kb.mp3"; ffmpeg -y -v error -f lavfi -i testsrc=size=640x360:rate=5 -i /tmp/hour.mp3 -map 0:v -map 1:a -t 3650 -c:v libx264 -preset ultrafast -crf 34 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 1 -movflags +faststart /tmp/hour-clip.mp4; ls -l /tmp/hour.mp3 /tmp/hour-clip.mp4; adb push /tmp/hour-clip.mp4 /data/local/tmp/hour-clip.mp4; adb shell run-as com.momosubtitle.app mkdir -p /data/data/com.momosubtitle.app/files; adb shell "cat /data/local/tmp/hour-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > /data/data/com.momosubtitle.app/files/hour-clip.mp4'"; adb shell run-as com.momosubtitle.app ls -l /data/data/com.momosubtitle.app/files/hour-clip.mp4 || { echo "::error::the hour clip did not land in the app's files"; exit 1; }; fi
-            adb shell am instrument -w -r -e class "${{ github.event.inputs.test_classes }}" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class "${{ github.event.inputs.test_classes }}" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log'
             mkdir -p design-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
             ls -l design-frames | head -40
-            grep -qE "OK \([0-9]+ tests?\)" design-instrument.log
+            grep -qE "OK \([0-9]+ tests?\)" design-instrument.log || { echo "::error::the instrumentation did not report OK - see design-instrument.log"; exit 1; }
             # A proof leg that could not run must never look like one that passed.
             # The tests write LEG PASSED / LEG FAILED / LEG SKIPPED per leg, so a
             # skipped leg turns this job red instead of riding a green tick.
             echo "--- proof legs ---"
             grep -h "LEG " design-frames/*.txt || true
             if grep -q "LEG SKIPPED\|LEG FAILED" design-frames/*.txt 2>/dev/null; then echo "::error::a proof leg did not pass - see the LEG lines above"; exit 1; fi
-            exit $?
 
       - name: Upload the frames
         if: always()

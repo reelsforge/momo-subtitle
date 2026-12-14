@@ -64,7 +64,8 @@ jobs:
             adb wait-for-device
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
-            adb shell am instrument -w -r -e class com.momosubtitle.app.ProcessingProgressTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee progress-instrument.log
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class com.momosubtitle.app.ProcessingProgressTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee progress-instrument.log'
+            grep -qE "OK \([0-9]+ tests?\)" progress-instrument.log || { echo "::error::the instrumentation did not report OK - see progress-instrument.log"; exit 1; }
             grep -qE "OK \([0-9]+ tests?\)" progress-instrument.log
             mkdir -p progress-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in progress-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "progress-frames/$f" || true ;; esac; done

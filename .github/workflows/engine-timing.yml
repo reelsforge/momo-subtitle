@@ -57,7 +57,8 @@ jobs:
             adb wait-for-device
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
-            adb shell am instrument -w -r -e class com.momosubtitle.app.TranslationTimingTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee timing-google.log
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class com.momosubtitle.app.TranslationTimingTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee timing-google.log'
+            grep -qE "OK \([0-9]+ tests?\)" timing-google.log || { echo "::error::the instrumentation did not report OK - see timing-google.log"; exit 1; }
             grep -qE "OK \([0-9]+ tests?\)" timing-google.log
             mkdir -p timing-google
             adb exec-out run-as com.momosubtitle.app cat files/burnin/translation-timing.txt > timing-google/translation-timing.txt || true
@@ -111,7 +112,8 @@ jobs:
             adb wait-for-device
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
-            adb shell am instrument -w -r -e class com.momosubtitle.app.TranslationTimingTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee timing-ours.log
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class com.momosubtitle.app.TranslationTimingTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee timing-ours.log'
+            grep -qE "OK \([0-9]+ tests?\)" timing-ours.log || { echo "::error::the instrumentation did not report OK - see timing-ours.log"; exit 1; }
             grep -qE "OK \([0-9]+ tests?\)" timing-ours.log
             mkdir -p timing-ours
             adb exec-out run-as com.momosubtitle.app cat files/burnin/translation-timing.txt > timing-ours/translation-timing.txt || true

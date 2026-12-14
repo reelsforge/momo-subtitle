@@ -63,7 +63,8 @@ jobs:
             adb wait-for-device
             adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
-            adb shell am instrument -w -r -e class com.momosubtitle.app.CaptionStyleRenderTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee style-instrument.log
+            bash -o pipefail -c 'adb shell am instrument -w -r -e class com.momosubtitle.app.CaptionStyleRenderTest com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee style-instrument.log'
+            grep -qE "OK \([0-9]+ tests?\)" style-instrument.log || { echo "::error::the instrumentation did not report OK - see style-instrument.log"; exit 1; }
             grep -qE "OK \([0-9]+ tests?\)" style-instrument.log
             mkdir -p style-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in style-*) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "style-frames/$f" || true ;; esac; done
