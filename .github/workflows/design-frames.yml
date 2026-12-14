@@ -88,6 +88,12 @@ jobs:
           ram-size: 4096
           disable-animations: true
           script: |
+            # EACH LINE BELOW RUNS AS ITS OWN SHELL COMMAND. A multi-line
+            # if/then/fi, or a for loop split across lines, dies with "end of
+            # file unexpected" - and because it dies after the tests have run,
+            # the job goes red for a reason that has nothing to do with the app.
+            # Keep every construct on one line, joined with ; and &&, however
+            # ugly it looks. This caught us twice in one night.
             set -e
             set +e
             adb wait-for-device
