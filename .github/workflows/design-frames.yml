@@ -18,9 +18,9 @@ on:
         required: true
         default: 'main'
       test_classes:
-        description: 'Comma-separated test classes to run'
-        required: true
-        default: 'com.momosubtitle.app.ScreenShotTest,com.momosubtitle.app.StudioTest,com.momosubtitle.app.EditorExportTest'
+        description: 'Comma-separated test classes. Leave empty to run every test the sources contain.'
+        required: false
+        default: ''
       night_mode:
         description: 'yes to put the device in the dark theme, no to keep it light'
         required: false
@@ -76,6 +76,30 @@ jobs:
           ls -l app/src/androidTest/assets/long-clip.mp4
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
+      - name: Work out which tests to run
+        # The list comes from the sources, not from a hand-kept string in this
+        # file. StudioTest sat outside the gate while it was failing, and a test
+        # that is not in the list is not a test. Two classes are excluded on
+        # purpose and named here so the exclusion is visible: HourLongRunTest needs
+        # the hour-long clip pushed onto the device, and StoreShotsTest is the
+        # store-art job with its own resolutions.
+        if: ${{ !github.event.inputs.test_classes }}
+        run: |
+          python3 - <<'PY' > test-classes.txt
+          import glob, re
+          excluded = {"HourLongRunTest", "StoreShotsTest"}
+          names = []
+          for path in sorted(glob.glob("app/src/androidTest/java/**/*.kt", recursive=True)):
+              src = open(path).read()
+              if "@RunWith(AndroidJUnit4::class)" not in src or "@Test" not in src:
+                  continue
+              for name in re.findall(r"^class (\w+)", src, re.M):
+                  if name not in excluded:
+                      names.append("com.momosubtitle.app." + name)
+          print(",".join(names))
+          PY
+          echo "classes: $(cat test-classes.txt)"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -117,7 +141,7 @@ jobs:
             # forever for one measurement. 1916_first_chapters_collection_1607,
             # chapter 09, 60:51 of a human reading.
             if [ "${{ github.event.inputs.hour_clip }}" = "yes" ]; then curl -sL -o /tmp/hour.mp3 "https://archive.org/download/1916_first_chapters_collection_1607_librivox/1916firstchapterscollection_09_various_128kb.mp3"; ffmpeg -y -v error -f lavfi -i testsrc=size=640x360:rate=5 -i /tmp/hour.mp3 -map 0:v -map 1:a -t 3650 -c:v libx264 -preset ultrafast -crf 34 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 1 -movflags +faststart /tmp/hour-clip.mp4; ls -l /tmp/hour.mp3 /tmp/hour-clip.mp4; adb push /tmp/hour-clip.mp4 /data/local/tmp/hour-clip.mp4; adb shell run-as com.momosubtitle.app mkdir -p /data/data/com.momosubtitle.app/files; adb shell "cat /data/local/tmp/hour-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > /data/data/com.momosubtitle.app/files/hour-clip.mp4'"; adb shell run-as com.momosubtitle.app ls -l /data/data/com.momosubtitle.app/files/hour-clip.mp4 || { echo "::error::the hour clip did not land in the app's files"; exit 1; }; fi
-            bash -o pipefail -c 'adb shell am instrument -w -r -e class "${{ github.event.inputs.test_classes }}" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log'
+            bash -o pipefail -c 'CLASSES="${{ github.event.inputs.test_classes }}"; if [ -z "$CLASSES" ]; then CLASSES=$(cat test-classes.txt); fi; echo "running: $CLASSES"; adb shell am instrument -w -r -e class "$CLASSES" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log'
             mkdir -p design-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
             ls -l design-frames | head -40
