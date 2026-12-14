@@ -32,7 +32,7 @@ on:
       hour_clip:
         description: 'yes to put a real hour-long recording on the device before the tests run'
         required: false
-        default: 'no' ''
+        default: 'no'
 
 env:
   SOURCE_REPO: Bilal140202/momo-subtitle
