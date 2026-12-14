@@ -1,5 +1,9 @@
 name: Design frames
 
+# These frames are evidence, not store art. The default screen here is small
+# (320x640) and a store listing needs a real phone resolution: take those with
+# profile=pixel_5 or similar. Never scale a frame up to fill the gap.
+#
 # Renders every screen at phone size and keeps the pictures, so a design change
 # can be shown before and after instead of described. Run it on the commit
 # before a change and again on the commit after, then put the two sets side by
