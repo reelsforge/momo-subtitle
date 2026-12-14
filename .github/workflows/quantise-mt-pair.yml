@@ -140,9 +140,14 @@ jobs:
           ls -l
 
       - name: SHA-256 of every file
+        env:
+          PREFIX: ${{ inputs.prefix }}
         run: |
           cd out
-          sha256sum * | tee ../SHA256SUMS.txt
+          # Per pair, not one shared file: two pairs exported at the same time
+          # each wrote SHA256SUMS.txt and the second upload replaced the first,
+          # so one pair's hashes were silently lost.
+          sha256sum * | tee "../SHA256SUMS-$PREFIX.txt"
 
       - name: Attach to the release
         env:
@@ -150,4 +155,4 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Offline translation models"
-          gh release upload "$TAG" out/* SHA256SUMS.txt --clobber
+          gh release upload "$TAG" out/* "SHA256SUMS-${{ inputs.prefix }}.txt" --clobber
