@@ -88,17 +88,44 @@ jobs:
       - name: Vocabularies, named for the app
         env:
           PREFIX: ${{ inputs.prefix }}
+          MODEL: ${{ inputs.model }}
         run: |
           python - <<'PY'
-          import os
-          from sentencepiece import SentencePieceProcessor
+          import json, os
           prefix = os.environ["PREFIX"]
-          for side in ("source", "target"):
-              sp = SentencePieceProcessor(model_file=f"exported/{side}.spm")
-              with open(f"out/{prefix}-{side}-vocab.tsv", "w", encoding="utf-8") as fh:
-                  for i in range(sp.get_piece_size()):
-                      fh.write(f"{sp.id_to_piece(i)}\t{sp.get_score(i)}\n")
-              print(side, sp.get_piece_size(), "pieces")
+          # ONE table, not one per side. A Marian pair is exported with a single
+          # joint vocabulary in vocab.json (61,127 pieces for the Hindi/English
+          # pairs: both 32,000-piece sentencepiece models folded together), and
+          # the decoder's logits are indexed by that joint id space. Building the
+          # table from source.spm instead gives 32,000 rows in a different order,
+          # so every id lands on the wrong piece: the output is then word salad
+          # that still looks like the right language, which is what happened on
+          # the first two exports of these pairs.
+          v = json.load(open("exported/vocab.json"))
+          inv = {i: t for t, i in v.items()}
+          size = max(inv) + 1
+          assert size == len(inv), f"vocab.json has gaps: {size} slots, {len(inv)} pieces"
+          with open(f"out/{prefix}-vocab.tsv", "w", encoding="utf-8") as fh:
+              for i in range(size):
+                  fh.write(f"{inv[i]}\t0\n")
+          print("joint vocabulary:", size, "pieces")
+          print("  id 0 =", repr(inv[0]), " id 1 =", repr(inv[1]), " last =", repr(inv[size - 1]))
+          # The two ids the engine has to get right: where the decoder starts and
+          # where it stops. They are in the config, not in the vocabulary.
+          cfg = json.load(open("exported/generation_config.json"))
+          print("  decoder_start_token_id =", cfg.get("decoder_start_token_id"),
+                " eos_token_id =", cfg.get("eos_token_id"),
+                " pad_token_id =", cfg.get("pad_token_id"))
+          # A probe: the ids the tokenizer produces must land on the pieces the
+          # words are actually made of. If they do not, the table is wrong and
+          # nothing downstream can be right.
+          from transformers import AutoTokenizer
+          tk = AutoTokenizer.from_pretrained(os.environ["MODEL"])
+          probe = os.environ.get("PROBE") or "the first thing I want to ask about"
+          ids = tk(probe)["input_ids"]
+          print("  probe:", probe)
+          print("  ids  :", ids[:12])
+          print("  back :", [inv.get(i) for i in ids[:12]])
           PY
           ls -l out
 
