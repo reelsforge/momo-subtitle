@@ -50,17 +50,15 @@ env:
   SOURCE_REPO: Bilal140202/momo-subtitle
 
 jobs:
-  frames:
-    name: Capture every screen
-    # macOS, not Linux. The Linux runners cannot virtualise the emulator any
-    # more: /dev/kvm exists and is writable, but the guest never registers with
-    # adb, and with software emulation the studio screens never render, the
-    # touch injector refuses, and ggml runs a fallback path with no avx or f16c.
-    # macOS uses the hypervisor framework, so the emulator is hardware
-    # accelerated and none of that applies. The signed release build stays on
-    # Linux in the Android build workflow; this job only builds the debug APKs
-    # it installs.
-    runs-on: macos-latest
+  build:
+    name: Build the debug and test APKs
+    # The build stays on Linux: it is cheap there and it has the NDK and CMake
+    # the whisper library needs. The device leg moved to macOS, because the
+    # Linux runners can no longer virtualise the emulator - /dev/kvm exists and
+    # is writable, but the guest never registers with adb, and with software
+    # emulation the studio screens never render, the touch injector refuses and
+    # ggml has no avx or f16c. macOS uses the hypervisor framework instead.
+    runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - name: Check out the source
@@ -127,6 +125,49 @@ jobs:
           PY
           echo "classes: $(cat test-classes.txt)"
 
+      - name: Hand the APKs to the device job
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: app/build/outputs/apk
+          if-no-files-found: error
+
+      - name: Hand the test list to the device job
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-classes
+          path: test-classes.txt
+          if-no-files-found: error
+
+  device:
+    name: Run the screen tests on a device
+    needs: build
+    # macOS, because the hypervisor framework virtualises the emulator properly.
+    # The job does no building: it downloads the APKs the Linux job made, boots
+    # the device and runs the tests, so the scarce macOS minutes are spent on the
+    # part that needs macOS.
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v4
+        with:
+          repository: Bilal140202/momo-subtitle
+          ref: ${{ github.event.inputs.source_ref || 'main' }}
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+
+      - name: Take the APKs from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: app/build/outputs/apk
+
+      - name: Take the test list from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: test-classes
+          path: .
+
       - name: Run the screen tests on a device
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -137,34 +178,6 @@ jobs:
           ram-size: 4096
           disable-animations: true
           emulator-boot-timeout: 600
-          # The action installs the latest platform-tools at the start of the job
-          # (build-tools;37.0.0 and platform-tools, unpinned). Since that started
-          # happening, every run has failed the same way: the emulator prints
-          # "Unable to connect to adb daemon", then every boot check answers
-          # "adb: device offline" until the timeout. That is a server the
-          # emulator cannot hand over to, not a slow boot. Pinning platform-tools
-          # to a version the emulator agrees with is the first thing to try, and
-          # the version is printed so a green run says which one it was.
-          pre-emulator-launch-script: |
-            set -e
-            SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-            yes | "$SDKM" --install "platform-tools;35.0.2" > /dev/null || true
-            "$ANDROID_HOME/platform-tools/adb" version || true
-            # Ruled out, in this order, so nobody repeats them:
-            #  - a stale adb server on the default port: killing and restarting
-            #    it before the emulator step changed nothing;
-            #  - two emulators colliding: the failure happens on an empty queue;
-            #  - the API level: api 30 and api 35 fail identically;
-            #  - the latest platform-tools: pinning to 35.0.2 changed nothing;
-            #  - no adb server at launch: starting one here, eight milliseconds
-            #    before the emulator, leaves a server that answers "List of
-            #    devices attached" and the guest still never registers.
-            # What is left is the emulator binary or the system image, and both
-            # need a known-good build number rather than a guess. The symptom is
-            # always the same: "Unable to connect to adb daemon" at launch, then
-            # "adb: device offline" until the boot timeout.
-            "$ANDROID_HOME/platform-tools/adb" start-server || true
-            "$ANDROID_HOME/platform-tools/adb" devices || true
           script: |
             # EACH LINE BELOW RUNS AS ITS OWN SHELL COMMAND. A multi-line
             # if/then/fi, or a for loop split across lines, dies with "end of
