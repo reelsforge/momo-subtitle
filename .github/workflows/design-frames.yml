@@ -141,6 +141,14 @@ jobs:
             SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
             yes | "$SDKM" --install "platform-tools;35.0.2" > /dev/null || true
             "$ANDROID_HOME/platform-tools/adb" version || true
+            # The emulator has to hand over to a running adb server. The log says
+            # there was none when it launched: "Unable to connect to adb daemon",
+            # and the first adb call afterwards reports "daemon not running;
+            # starting now", by which time the emulator is already offline and
+            # stays offline until the boot timeout. Start the server here, before
+            # the launch, and show that it is up.
+            "$ANDROID_HOME/platform-tools/adb" start-server || true
+            "$ANDROID_HOME/platform-tools/adb" devices || true
           script: |
             # EACH LINE BELOW RUNS AS ITS OWN SHELL COMMAND. A multi-line
             # if/then/fi, or a for loop split across lines, dies with "end of
