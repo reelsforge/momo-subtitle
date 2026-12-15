@@ -41,6 +41,10 @@ on:
         description: 'yes to test the release APK instead of the debug one (what ships, not what we develop on)'
         required: false
         default: 'no'
+      slow_device:
+        description: 'yes only on a software-emulated device: behaviour is gated, timing is printed and not gated'
+        required: false
+        default: 'no'
 
 env:
   SOURCE_REPO: Bilal140202/momo-subtitle
@@ -48,7 +52,15 @@ env:
 jobs:
   frames:
     name: Capture every screen
-    runs-on: ubuntu-latest
+    # macOS, not Linux. The Linux runners cannot virtualise the emulator any
+    # more: /dev/kvm exists and is writable, but the guest never registers with
+    # adb, and with software emulation the studio screens never render, the
+    # touch injector refuses, and ggml runs a fallback path with no avx or f16c.
+    # macOS uses the hypervisor framework, so the emulator is hardware
+    # accelerated and none of that applies. The signed release build stays on
+    # Linux in the Android build workflow; this job only builds the debug APKs
+    # it installs.
+    runs-on: macos-latest
     timeout-minutes: 180
     steps:
       - name: Check out the source
@@ -115,50 +127,16 @@ jobs:
           PY
           echo "classes: $(cat test-classes.txt)"
 
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Report whether this runner has KVM
-        # "adb: device offline" with the emulator process alive usually means the
-        # guest never got hardware acceleration. This says so plainly, before any
-        # emulator build number is blamed.
-        run: |
-          echo "user: $(id)"
-          ls -l /dev/kvm || echo "no /dev/kvm on this runner"
-          test -r /dev/kvm && test -w /dev/kvm && echo "kvm is readable and writable" || echo "kvm is not usable by this user"
-
       - name: Run the screen tests on a device
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # -accel off is refused on this emulator build unless this is set:
-          # "Software CPU emulation (-accel off) is not supported. A hardware CPU
-          # accelerator is required (or set ANDROID_I_WANT_MY_TCG=yes...)". The
-          # emulator named the switch, so use it rather than guess at a build
-          # number. Slow, but this leg only has to prove the release model.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: ${{ github.event.inputs.api_level || 30 }}
           profile: ${{ github.event.inputs.profile }}
-          target: default
+          target: google_apis
           arch: x86_64
           ram-size: 4096
           disable-animations: true
           emulator-boot-timeout: 600
-          # Software emulation is on deliberately, not by accident. Hardware
-          # acceleration does not work on these runners even though /dev/kvm
-          # exists and the runner user can read and write it: the emulator starts
-          # and the guest never registers with adb ("Unable to connect to adb
-          # daemon", then "adb: device offline" until the boot timeout). With
-          # -accel off plus ANDROID_I_WANT_MY_TCG the guest boots in about six
-          # minutes. Two consequences worth knowing before changing this: every
-          # device run now costs those six minutes, and TCG does not support avx
-          # or f16c, so anything running ggml inference on it is on a slow
-          # fallback path and must not be timed. Do not delete -accel off as a
-          # mistake.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off
           # The action installs the latest platform-tools at the start of the job
           # (build-tools;37.0.0 and platform-tools, unpinned). Since that started
           # happening, every run has failed the same way: the emulator prints
@@ -213,7 +191,7 @@ jobs:
             # forever for one measurement. 1916_first_chapters_collection_1607,
             # chapter 09, 60:51 of a human reading.
             if [ "${{ github.event.inputs.hour_clip }}" = "yes" ]; then curl -sL -o /tmp/hour.mp3 "https://archive.org/download/1916_first_chapters_collection_1607_librivox/1916firstchapterscollection_09_various_128kb.mp3"; ffmpeg -y -v error -f lavfi -i testsrc=size=640x360:rate=5 -i /tmp/hour.mp3 -map 0:v -map 1:a -t 3650 -c:v libx264 -preset ultrafast -crf 34 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 1 -movflags +faststart /tmp/hour-clip.mp4; ls -l /tmp/hour.mp3 /tmp/hour-clip.mp4; adb push /tmp/hour-clip.mp4 /data/local/tmp/hour-clip.mp4; adb shell run-as com.momosubtitle.app mkdir -p /data/data/com.momosubtitle.app/files; adb shell "cat /data/local/tmp/hour-clip.mp4 | run-as com.momosubtitle.app sh -c 'cat > /data/data/com.momosubtitle.app/files/hour-clip.mp4'"; adb shell run-as com.momosubtitle.app ls -l /data/data/com.momosubtitle.app/files/hour-clip.mp4 || { echo "::error::the hour clip did not land in the app's files"; exit 1; }; fi
-            bash -o pipefail -c 'CLASSES="${{ github.event.inputs.test_classes }}"; if [ -z "$CLASSES" ]; then CLASSES=$(cat test-classes.txt); fi; CLASSES=$(echo "$CLASSES" | tr "," "\n" | sed "/^com\\.momosubtitle\\.app\\./!s/^/com.momosubtitle.app./" | paste -sd, -); echo "running: $CLASSES"; adb shell am instrument -w -r -e slowDevice true -e class "$CLASSES" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log'
+            bash -o pipefail -c 'CLASSES="${{ github.event.inputs.test_classes }}"; if [ -z "$CLASSES" ]; then CLASSES=$(cat test-classes.txt); fi; CLASSES=$(echo "$CLASSES" | tr "," "\n" | sed "/^com\\.momosubtitle\\.app\\./!s/^/com.momosubtitle.app./" | paste -sd, -); echo "running: $CLASSES"; adb shell am instrument -w -r -e slowDevice "${{ github.event.inputs.slow_device || 'false' }}" -e class "$CLASSES" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log'
             mkdir -p design-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
             # A release APK is not debuggable, so run-as cannot read its files.
