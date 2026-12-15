@@ -160,6 +160,12 @@ jobs:
     # part that needs macOS.
     runs-on: ${{ github.event.inputs.device_os || 'macos-latest' }}
     timeout-minutes: 120
+    env:
+      # The emulator refuses to start on a Linux runner without this: "Software
+      # CPU emulation (-accel off) is not supported. A hardware CPU accelerator is
+      # required (or set ANDROID_I_WANT_MY_TCG=yes to force TCG software
+      # emulation)." Harmless on macOS, where the hypervisor does the work.
+      ANDROID_I_WANT_MY_TCG: yes
     steps:
       - name: Check out the source
         uses: actions/checkout@v4
