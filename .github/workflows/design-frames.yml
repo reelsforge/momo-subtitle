@@ -44,6 +44,12 @@ on:
 
 env:
   SOURCE_REPO: Bilal140202/momo-subtitle
+  # Every adb call in this job, including the emulator action's own, talks to
+  # this port instead of the default 5037. A daemon left on 5037 by anything
+  # earlier on the machine makes the emulator step fail with "Unable to connect
+  # to adb daemon", which reads like a boot failure and is not one. Clearing the
+  # server first was not enough; owning the port removes the contention.
+  ANDROID_ADB_SERVER_PORT: 5038
 
 jobs:
   frames:
