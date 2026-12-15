@@ -13,6 +13,10 @@ name: Design frames
 on:
   workflow_dispatch:
     inputs:
+      device_os:
+        description: 'Runner for the device leg: macos-latest (hardware acceleration) or ubuntu-latest (software emulation, for the tests that do not render)'
+        required: false
+        default: 'macos-latest'
       source_ref:
         description: 'Branch, tag or commit in the source repository (use the full sha)'
         required: true
@@ -154,7 +158,7 @@ jobs:
     # The job does no building: it downloads the APKs the Linux job made, boots
     # the device and runs the tests, so the scarce macOS minutes are spent on the
     # part that needs macOS.
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.device_os || 'macos-latest' }}
     timeout-minutes: 120
     steps:
       - name: Check out the source
