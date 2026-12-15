@@ -159,7 +159,9 @@ jobs:
     # the device and runs the tests, so the scarce macOS minutes are spent on the
     # part that needs macOS.
     runs-on: ${{ github.event.inputs.device_os || 'macos-latest' }}
-    timeout-minutes: 120
+    # 75 minutes is the ceiling for the software-emulator path: boot takes five,
+    # and if the tests have not produced a log by then they are not going to.
+    timeout-minutes: 75
     env:
       # The emulator refuses to start on a Linux runner without this: "Software
       # CPU emulation (-accel off) is not supported. A hardware CPU accelerator is
@@ -214,8 +216,12 @@ jobs:
             # and skip the one-time "swipe up to exit" confirmation bubble.
             adb shell settings put secure immersive_mode_confirmations confirmed || true
             adb shell settings put global policy_control immersive.navigation=*
-            if [ "${{ github.event.inputs.release_apk || 'no' }}" = "yes" ]; then APK=$(ls app/build/outputs/apk/release/*universal*release.apk | head -1); echo "installing the release APK: $APK"; adb install -r "$APK"; else adb install -r app/build/outputs/apk/debug/app-universal-debug.apk; fi
-            adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
+            for i in $(seq 1 30); do adb shell pm path android >/dev/null 2>&1 && break; echo "waiting for the package service ($i)"; sleep 10; done
+            adb shell pm path android || { echo "::error::the package service never came up"; exit 1; }
+            if [ "${{ github.event.inputs.release_apk || 'no' }}" = "yes" ]; then APK=$(ls app/build/outputs/apk/release/*universal*release.apk | head -1); echo "installing the release APK: $APK"; for i in $(seq 1 20); do adb install -r "$APK" && break; echo "install attempt $i failed, retrying"; sleep 15; done; else for i in $(seq 1 20); do adb install -r app/build/outputs/apk/debug/app-universal-debug.apk && break; echo "install attempt $i failed, retrying"; sleep 15; done; fi
+            adb shell pm path com.momosubtitle.app || { echo "::error::the app APK did not install"; exit 1; }
+            for i in $(seq 1 10); do adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1) && break; echo "test APK attempt $i failed, retrying"; sleep 10; done
+            adb shell pm path com.momosubtitle.app.test || { echo "::error::the test APK did not install"; exit 1; }
             # The hour-long run needs an hour of real speech on the device. It is
             # not committed: the LibriVox recording is public domain, the mux is
             # cheap, and an hour of audio in the test APK would live in the repo
