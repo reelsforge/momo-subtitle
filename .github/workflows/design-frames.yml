@@ -125,6 +125,14 @@ jobs:
           PY
           echo "classes: $(cat test-classes.txt)"
 
+      - name: Make sure the test list exists
+        # The list step is skipped when test_classes is given on the dispatch, so
+        # without this the artifact upload below finds nothing and fails the build
+        # job after a good build - which is exactly what happened on run 49549894664.
+        run: |
+          if [ ! -f test-classes.txt ]; then printf '%s' "${{ github.event.inputs.test_classes }}" > test-classes.txt; fi
+          echo "classes: $(cat test-classes.txt)"
+
       - name: Hand the APKs to the device job
         uses: actions/upload-artifact@v4
         with:
