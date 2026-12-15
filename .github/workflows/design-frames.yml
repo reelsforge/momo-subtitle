@@ -141,12 +141,19 @@ jobs:
             SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
             yes | "$SDKM" --install "platform-tools;35.0.2" > /dev/null || true
             "$ANDROID_HOME/platform-tools/adb" version || true
-            # The emulator has to hand over to a running adb server. The log says
-            # there was none when it launched: "Unable to connect to adb daemon",
-            # and the first adb call afterwards reports "daemon not running;
-            # starting now", by which time the emulator is already offline and
-            # stays offline until the boot timeout. Start the server here, before
-            # the launch, and show that it is up.
+            # Ruled out, in this order, so nobody repeats them:
+            #  - a stale adb server on the default port: killing and restarting
+            #    it before the emulator step changed nothing;
+            #  - two emulators colliding: the failure happens on an empty queue;
+            #  - the API level: api 30 and api 35 fail identically;
+            #  - the latest platform-tools: pinning to 35.0.2 changed nothing;
+            #  - no adb server at launch: starting one here, eight milliseconds
+            #    before the emulator, leaves a server that answers "List of
+            #    devices attached" and the guest still never registers.
+            # What is left is the emulator binary or the system image, and both
+            # need a known-good build number rather than a guess. The symptom is
+            # always the same: "Unable to connect to adb daemon" at launch, then
+            # "adb: device offline" until the boot timeout.
             "$ANDROID_HOME/platform-tools/adb" start-server || true
             "$ANDROID_HOME/platform-tools/adb" devices || true
           script: |
