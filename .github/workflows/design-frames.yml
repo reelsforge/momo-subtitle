@@ -145,9 +145,17 @@ jobs:
           ram-size: 4096
           disable-animations: true
           emulator-boot-timeout: 600
-          # Software acceleration: this leg proves that a release build finds and
-          # uses a downloaded model, it does not need to be fast, and a slow boot
-          # is better than no boot.
+          # Software emulation is on deliberately, not by accident. Hardware
+          # acceleration does not work on these runners even though /dev/kvm
+          # exists and the runner user can read and write it: the emulator starts
+          # and the guest never registers with adb ("Unable to connect to adb
+          # daemon", then "adb: device offline" until the boot timeout). With
+          # -accel off plus ANDROID_I_WANT_MY_TCG the guest boots in about six
+          # minutes. Two consequences worth knowing before changing this: every
+          # device run now costs those six minutes, and TCG does not support avx
+          # or f16c, so anything running ggml inference on it is on a slow
+          # fallback path and must not be timed. Do not delete -accel off as a
+          # mistake.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off
           # The action installs the latest platform-tools at the start of the job
           # (build-tools;37.0.0 and platform-tools, unpinned). Since that started
@@ -209,6 +217,11 @@ jobs:
             # A release APK is not debuggable, so run-as cannot read its files.
             # The tests also write their reports to the app's external files dir,
             # which adb can read without run-as.
+            # A release APK is not debuggable and on API 30 adb cannot read
+            # /sdcard/Android/data, so a file pull adds nothing on a release run.
+            # The tests that matter on release log their report to logcat instead,
+            # which adb can always read.
+            adb logcat -d -s MomoReleaseModel:I > design-frames/release-model-logcat.txt || true
             adb pull /sdcard/Android/data/com.momosubtitle.app/files/burnin/. design-frames/ || true
             ls -l design-frames | head -40
             grep -qE "OK \([0-9]+ tests?\)" design-instrument.log || { echo "::error::the instrumentation did not report OK - see design-instrument.log"; exit 1; }
