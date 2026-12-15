@@ -92,15 +92,17 @@ jobs:
       - name: Work out which tests to run
         # The list comes from the sources, not from a hand-kept string in this
         # file. StudioTest sat outside the gate while it was failing, and a test
-        # that is not in the list is not a test. Two classes are excluded on
+        # that is not in the list is not a test. Three classes are excluded on
         # purpose and named here so the exclusion is visible: HourLongRunTest needs
-        # the hour-long clip pushed onto the device, and StoreShotsTest is the
-        # store-art job with its own resolutions.
+        # the hour-long clip pushed onto the device, StoreShotsTest is the
+        # store-art job with its own resolutions, and ReleaseModelTest downloads a
+        # model and waits up to twenty five minutes for a run to finish, which is
+        # a proof to run on its own rather than in the gate.
         if: ${{ !github.event.inputs.test_classes }}
         run: |
           python3 - <<'PY' > test-classes.txt
           import glob, re
-          excluded = {"HourLongRunTest", "StoreShotsTest"}
+          excluded = {"HourLongRunTest", "StoreShotsTest", "ReleaseModelTest"}
           names = []
           for path in sorted(glob.glob("app/src/androidTest/java/**/*.kt", recursive=True)):
               src = open(path).read()
