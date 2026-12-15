@@ -165,7 +165,7 @@ jobs:
       # CPU emulation (-accel off) is not supported. A hardware CPU accelerator is
       # required (or set ANDROID_I_WANT_MY_TCG=yes to force TCG software
       # emulation)." Harmless on macOS, where the hypervisor does the work.
-      ANDROID_I_WANT_MY_TCG: yes
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Check out the source
         uses: actions/checkout@v4
