@@ -119,6 +119,15 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Report whether this runner has KVM
+        # "adb: device offline" with the emulator process alive usually means the
+        # guest never got hardware acceleration. This says so plainly, before any
+        # emulator build number is blamed.
+        run: |
+          echo "user: $(id)"
+          ls -l /dev/kvm || echo "no /dev/kvm on this runner"
+          test -r /dev/kvm && test -w /dev/kvm && echo "kvm is readable and writable" || echo "kvm is not usable by this user"
+
       - name: Run the screen tests on a device
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -128,6 +137,11 @@ jobs:
           arch: x86_64
           ram-size: 4096
           disable-animations: true
+          emulator-boot-timeout: 600
+          # Software acceleration: this leg proves that a release build finds and
+          # uses a downloaded model, it does not need to be fast, and a slow boot
+          # is better than no boot.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off
           # The action installs the latest platform-tools at the start of the job
           # (build-tools;37.0.0 and platform-tools, unpinned). Since that started
           # happening, every run has failed the same way: the emulator prints
