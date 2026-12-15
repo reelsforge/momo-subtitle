@@ -195,13 +195,7 @@ jobs:
             # and skip the one-time "swipe up to exit" confirmation bubble.
             adb shell settings put secure immersive_mode_confirmations confirmed || true
             adb shell settings put global policy_control immersive.navigation=*
-            if [ "${{ github.event.inputs.release_apk || 'no' }}" = "yes" ]; then
-              APK=$(ls app/build/outputs/apk/release/*universal*release.apk | head -1)
-              echo "installing the release APK: $APK"
-              adb install -r "$APK"
-            else
-              adb install -r app/build/outputs/apk/debug/app-universal-debug.apk
-            fi
+            if [ "${{ github.event.inputs.release_apk || 'no' }}" = "yes" ]; then APK=$(ls app/build/outputs/apk/release/*universal*release.apk | head -1); echo "installing the release APK: $APK"; adb install -r "$APK"; else adb install -r app/build/outputs/apk/debug/app-universal-debug.apk; fi
             adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
             # The hour-long run needs an hour of real speech on the device. It is
             # not committed: the LibriVox recording is public domain, the mux is
