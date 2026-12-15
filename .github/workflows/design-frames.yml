@@ -206,6 +206,10 @@ jobs:
             bash -o pipefail -c 'CLASSES="${{ github.event.inputs.test_classes }}"; if [ -z "$CLASSES" ]; then CLASSES=$(cat test-classes.txt); fi; CLASSES=$(echo "$CLASSES" | tr "," "\n" | sed "/^com\\.momosubtitle\\.app\\./!s/^/com.momosubtitle.app./" | paste -sd, -); echo "running: $CLASSES"; adb shell am instrument -w -r -e class "$CLASSES" com.momosubtitle.app.test/androidx.test.runner.AndroidJUnitRunner | tee design-instrument.log'
             mkdir -p design-frames
             for f in $(adb shell run-as com.momosubtitle.app ls files/burnin | tr -d '\r'); do case "$f" in *.png|*.txt) adb exec-out run-as com.momosubtitle.app cat "files/burnin/$f" > "design-frames/$f" || true ;; esac; done
+            # A release APK is not debuggable, so run-as cannot read its files.
+            # The tests also write their reports to the app's external files dir,
+            # which adb can read without run-as.
+            adb pull /sdcard/Android/data/com.momosubtitle.app/files/burnin/. design-frames/ || true
             ls -l design-frames | head -40
             grep -qE "OK \([0-9]+ tests?\)" design-instrument.log || { echo "::error::the instrumentation did not report OK - see design-instrument.log"; exit 1; }
             # A proof leg that could not run must never look like one that passed.
