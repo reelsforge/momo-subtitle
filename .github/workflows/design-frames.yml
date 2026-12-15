@@ -119,6 +119,19 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Clear any stale adb server before the emulator starts
+        # "Unable to connect to adb daemon on port: 5037" is what the emulator
+        # step reports when a daemon from something earlier on the machine still
+        # holds the port. It reads like the emulator failed to boot; it is the
+        # port. Killing and restarting the server here is cheaper than guessing
+        # at the emulator, and it is the first thing to check when that message
+        # appears with no test having run.
+        run: |
+          adb kill-server || true
+          sleep 2
+          adb start-server || true
+          adb devices || true
+
       - name: Run the screen tests on a device
         uses: reactivecircus/android-emulator-runner@v2
         with:
