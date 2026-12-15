@@ -130,6 +130,13 @@ jobs:
 
       - name: Run the screen tests on a device
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # -accel off is refused on this emulator build unless this is set:
+          # "Software CPU emulation (-accel off) is not supported. A hardware CPU
+          # accelerator is required (or set ANDROID_I_WANT_MY_TCG=yes...)". The
+          # emulator named the switch, so use it rather than guess at a build
+          # number. Slow, but this leg only has to prove the release model.
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: ${{ github.event.inputs.api_level || 30 }}
           profile: ${{ github.event.inputs.profile }}
