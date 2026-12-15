@@ -1,0 +1,22 @@
+name: macOS runner probe
+# Diagnostic only. Three dispatches of the device job to macos-latest were never
+# assigned a runner (cancelled in the queue after about fifteen minutes each),
+# while ubuntu-latest picks one up in seconds. This asks the cheapest possible
+# question: does any macOS label assign a runner at all, and which one? Each job
+# prints the OS version and the CPU architecture, which also says whether the
+# x86_64 emulator image would run natively (Intel) or translated (arm64).
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Say what this runner is
+        run: |
+          sw_vers
+          uname -m
